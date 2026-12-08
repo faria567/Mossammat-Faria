@@ -537,3 +537,72 @@ if (inquiryForm) {
     wrap.style.setProperty("--py", "0px");
   });
 })();
+
+/* Case studies: featured card, filter pop, stat count-up */
+(() => {
+  const cards = [...document.querySelectorAll("#case-studies .case-card")];
+  if (!cards.length) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const feature = () => {
+    const first = cards.find((c) => !c.classList.contains("is-hidden"));
+    cards.forEach((c) => c.classList.toggle("featured", c === first));
+  };
+  feature();
+  document.querySelectorAll(".filter-tab").forEach((tab) => tab.addEventListener("click", () => {
+    feature();
+    cards.forEach((c) => { c.classList.remove("pop"); void c.offsetWidth; c.classList.add("in", "pop"); });
+  }));
+  if (reduce) return;
+  const obs = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    obs.unobserve(en.target);
+    const el = en.target, full = el.textContent;
+    const m = full.match(/([\d.]+)([KM]?)$/);
+    if (!m) return;
+    const end = parseFloat(m[1]), dec = (m[1].split(".")[1] || "").length, t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / 1500);
+      el.textContent = p < 1 ? full.slice(0, m.index) + (end * (1 - Math.pow(1 - p, 3))).toFixed(dec) + m[2] : full;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }), { threshold: 0.8 });
+  document.querySelectorAll("#case-studies .case-card-stats .val").forEach((v) => obs.observe(v));
+})();
+
+/* AI proof gallery: auto slide, arrows, progress bar */
+(() => {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll(".proof-gallery .proof-group").forEach((group) => {
+    const track = group.querySelector(".proof-grid");
+    const head = group.querySelector(".proof-group-head");
+    if (!track || !head) return;
+    const nav = document.createElement("div");
+    nav.className = "proof-nav";
+    nav.innerHTML = '<button type="button" aria-label="Previous">←</button><button type="button" aria-label="Next">→</button>';
+    head.appendChild(nav);
+    const bar = document.createElement("div");
+    bar.className = "proof-bar";
+    bar.innerHTML = "<i></i>";
+    track.after(bar);
+    const max = () => track.scrollWidth - track.clientWidth;
+    const step = () => (track.querySelector(".proof-card").offsetWidth + 20);
+    const progress = () => { bar.firstChild.style.transform = "scaleX(" + (max() > 0 ? track.scrollLeft / max() : 1) + ")"; };
+    track.addEventListener("scroll", progress, { passive: true });
+    progress();
+    let paused = false, visible = false, hold = 0;
+    const go = (dir) => {
+      let x = track.scrollLeft + dir * step();
+      if (dir > 0 && track.scrollLeft >= max() - 5) x = 0;
+      track.scrollTo({ left: x, behavior: reduce ? "auto" : "smooth" });
+    };
+    nav.children[0].addEventListener("click", () => { hold = Date.now() + 6000; go(-1); });
+    nav.children[1].addEventListener("click", () => { hold = Date.now() + 6000; go(1); });
+    if (reduce) return;
+    group.addEventListener("pointerenter", () => (paused = true));
+    group.addEventListener("pointerleave", () => (paused = false));
+    track.addEventListener("touchstart", () => (hold = Date.now() + 8000), { passive: true });
+    new IntersectionObserver((es) => (visible = es[0].isIntersecting)).observe(track);
+    setInterval(() => { if (visible && !paused && Date.now() > hold && !document.hidden) go(1); }, 3200);
+  });
+})();
